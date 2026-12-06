@@ -2623,9 +2623,19 @@ async function startGame() {
   }, 150);
 }
 
-/* 画面の作戦開始ボタン */
 ui.start.addEventListener("click", startGame);
+
 ui.pause.addEventListener("click", togglePause);
+
+/* スマホ・マウス共通のバーストボタン */
+ui.burst.addEventListener("pointerdown", event => {
+  event.preventDefault();
+  event.stopPropagation();
+
+  if (state !== "playing" || paused) return;
+
+  useBurst();
+});
 
 ui.sound.addEventListener("click", async () => {
   await AudioManager.init();
