@@ -488,7 +488,7 @@ async init() {
 
       /* 確認しやすいように音量を大きめに設定 */
       this.master.gain.value = 1.0;
-      this.musicGain.gain.value = 0.45;
+      this.musicGain.gain.value = 0.75;
       this.sfxGain.gain.value = 0.8;
 
       this.musicGain.connect(this.master);
@@ -829,78 +829,112 @@ testSound() {
 
 startMusic(mode = "normal") {
   if (!this.context) return;
+  if (this.context.state !== "running") return;
 
   this.stopMusic();
 
   this.currentMusic = mode;
   this.musicStep = 0;
 
-    const normalBass = [
-      55, 55, 65.41, 55,
-      73.42, 65.41, 49, 55
-    ];
+  const normalBass = [
+    110.00,
+    110.00,
+    130.81,
+    110.00,
+    146.83,
+    130.81,
+    98.00,
+    110.00
+  ];
 
-    const bossBass = [
-      55, 58.27, 55, 46.25,
-      55, 65.41, 58.27, 49
-    ];
+  const bossBass = [
+    110.00,
+    116.54,
+    110.00,
+    92.50,
+    110.00,
+    130.81,
+    116.54,
+    98.00
+  ];
 
-    const normalLead = [
-      220, 0, 261.63, 0,
-      293.66, 261.63, 220, 196
-    ];
+  const normalLead = [
+    440.00,
+    523.25,
+    587.33,
+    523.25,
+    659.25,
+    587.33,
+    523.25,
+    392.00
+  ];
 
-    const bossLead = [
-      220, 233.08, 261.63, 220,
-      293.66, 311.13, 261.63, 233.08
-    ];
+  const bossLead = [
+    440.00,
+    466.16,
+    523.25,
+    440.00,
+    587.33,
+    622.25,
+    523.25,
+    466.16
+  ];
 
-    const interval = mode === "boss" ? 150 : 190;
+  const interval =
+    mode === "boss" ? 170 : 220;
 
-    const playStep = () => {
-      if (!this.context || this.muted || paused) return;
+  const playStep = () => {
+    if (!this.context) return;
+    if (this.context.state !== "running") return;
+    if (this.muted || paused) return;
 
-      const step = this.musicStep % 8;
-      const bass = mode === "boss" ? bossBass : normalBass;
-      const lead = mode === "boss" ? bossLead : normalLead;
+    const step = this.musicStep % 8;
 
+    const bass =
+      mode === "boss" ? bossBass : normalBass;
+
+    const lead =
+      mode === "boss" ? bossLead : normalLead;
+
+    this.tone({
+      frequency: bass[step],
+      endFrequency: bass[step] * 0.99,
+      duration: interval / 1000 * 0.8,
+      volume: mode === "boss" ? 0.22 : 0.16,
+      type: "sawtooth",
+      destination: "music"
+    });
+
+    this.tone({
+      frequency: lead[step],
+      endFrequency: lead[step],
+      duration: interval / 1000 * 0.62,
+      volume: mode === "boss" ? 0.16 : 0.13,
+      type: "triangle",
+      destination: "music",
+      delay: 0.02
+    });
+
+    if (step % 2 === 0) {
       this.tone({
-        frequency: bass[step],
-        endFrequency: bass[step] * 0.98,
-        duration: interval / 1000 * 0.85,
-        volume: mode === "boss" ? 0.095 : 0.065,
-        type: "sawtooth",
+        frequency:
+          mode === "boss" ? 150 : 130,
+        endFrequency: 65,
+        duration: 0.09,
+        volume: 0.13,
+        type: "sine",
         destination: "music"
       });
+    }
 
-      if (lead[step]) {
-        this.tone({
-          frequency: lead[step],
-          duration: interval / 1000 * 0.62,
-          volume: mode === "boss" ? 0.045 : 0.035,
-          type: "triangle",
-          destination: "music",
-          delay: 0.025
-        });
-      }
+    this.musicStep++;
+  };
 
-      if (step % 2 === 0) {
-        this.tone({
-          frequency: mode === "boss" ? 92 : 75,
-          endFrequency: 45,
-          duration: 0.07,
-          volume: 0.04,
-          type: "sine",
-          destination: "music"
-        });
-      }
+  playStep();
 
-      this.musicStep++;
-    };
-
-    playStep();
-    this.musicTimer = window.setInterval(playStep, interval);
-  },
+  this.musicTimer =
+    window.setInterval(playStep, interval);
+},
 
   stopMusic() {
     if (this.musicTimer !== null) {
