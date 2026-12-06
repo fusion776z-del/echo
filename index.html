@@ -332,6 +332,78 @@
       height: 58px;
     }
   }
+#mobileController {
+  position: absolute;
+  z-index: 6;
+  left: 18px;
+  bottom: 88px;
+  width: 112px;
+  height: 112px;
+  display: none;
+  border: 2px solid rgba(157, 238, 255, 0.75);
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      circle,
+      rgba(103, 232, 249, 0.13) 0 34%,
+      rgba(14, 24, 55, 0.68) 36% 100%
+    );
+  box-shadow:
+    0 0 20px rgba(103, 232, 249, 0.22),
+    inset 0 0 20px rgba(103, 232, 249, 0.15);
+  touch-action: none;
+  user-select: none;
+}
+
+#mobileController::before,
+#mobileController::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  background: rgba(157, 238, 255, 0.22);
+}
+
+#mobileController::before {
+  left: 15px;
+  right: 15px;
+  top: 50%;
+  height: 1px;
+}
+
+#mobileController::after {
+  top: 15px;
+  bottom: 15px;
+  left: 50%;
+  width: 1px;
+}
+
+#stickKnob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  border: 2px solid #dffbff;
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      circle at 35% 30%,
+      #ffffff,
+      #67e8f9 32%,
+      #3b4f9d 100%
+    );
+  box-shadow:
+    0 0 18px rgba(103, 232, 249, 0.75);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+@media (pointer: coarse), (max-width: 700px) {
+  #mobileController {
+    display: block;
+  }
+}
+
 </style>
 </head>
 <body>
@@ -352,7 +424,9 @@
       <div class="hud-value" id="loop">1 / 5</div>
     </div>
   </div>
-
+<div id="mobileController" aria-label="移動コントローラー">
+  <div id="stickKnob"></div>
+</div>
 <button id="pause" type="button" aria-label="一時停止">Ⅱ</button>
 <button id="sound" type="button" aria-label="サウンド切り替え">🔊</button>
 
@@ -410,7 +484,9 @@
     pause: document.querySelector("#pause"),
     sound: document.querySelector("#sound"),
     overlay: document.querySelector("#overlay"),
-    start: document.querySelector("#start")
+    start: document.querySelector("#start"),
+    controller: document.querySelector("#mobileController"),
+    stickKnob: document.querySelector("#stickKnob")
   };
 
 const LOOP_SECONDS = 30;
@@ -444,8 +520,16 @@ const ECHO_COLORS = [
   let burstAvailable = true;
   let boss = null;
   let miniBossSpawned = false;
-  let pointerActive = false;
-  let stars = [];
+let pointerActive = false;
+
+const joystick = {
+  active: false,
+  pointerId: null,
+  x: 0,
+  y: 0
+};
+
+let stars = [];
 
   const keys = new Set();
   const bullets = [];
@@ -1060,9 +1144,13 @@ startMusic(mode = "normal") {
 
     player.x = W / 2;
     player.y = H - 115;
-    player.invulnerable = 1.2;
+player.invulnerable = 1.2;
 
-    ui.burst.disabled = false;
+if (ui.stickKnob) {
+  resetJoystick();
+}
+
+ui.burst.disabled = false;
 ui.bossPanel.style.display = "none";
 ui.bossBar.style.width = "100%";
 
@@ -1395,7 +1483,8 @@ function bossShoot() {
   function updatePlayer(dt) {
     let dx = 0;
     let dy = 0;
-
+    dx += joystick.x;
+dy += joystick.y;
     if (keys.has("ArrowLeft") || keys.has("KeyA")) dx--;
     if (keys.has("ArrowRight") || keys.has("KeyD")) dx++;
     if (keys.has("ArrowUp") || keys.has("KeyW")) dy--;
@@ -2380,6 +2469,115 @@ window.addEventListener("keydown", event => {
   window.addEventListener("keyup", event => {
     keys.delete(event.code);
   });
+
+function updateJoystick(event) {
+  const rect =
+    ui.controller.getBoundingClientRect();
+
+  const centerX =
+    rect.left + rect.width / 2;
+
+  const centerY =
+    rect.top + rect.height / 2;
+
+  let dx = event.clientX - centerX;
+  let dy = event.clientY - centerY;
+
+  const maxDistance =
+    rect.width * 0.32;
+
+  const distance =
+    Math.hypot(dx, dy);
+
+  if (distance > maxDistance) {
+    dx =
+      dx / distance * maxDistance;
+
+    dy =
+      dy / distance * maxDistance;
+  }
+
+  joystick.x = dx / maxDistance;
+  joystick.y = dy / maxDistance;
+
+  ui.stickKnob.style.transform =
+    `translate(
+      calc(-50% + ${dx}px),
+      calc(-50% + ${dy}px)
+    )`;
+}
+
+function resetJoystick() {
+  joystick.active = false;
+  joystick.pointerId = null;
+  joystick.x = 0;
+  joystick.y = 0;
+
+  ui.stickKnob.style.transform =
+    "translate(-50%, -50%)";
+}
+
+ui.controller.addEventListener(
+  "pointerdown",
+  event => {
+    if (
+      state !== "playing" ||
+      paused
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    joystick.active = true;
+    joystick.pointerId = event.pointerId;
+
+    ui.controller.setPointerCapture(
+      event.pointerId
+    );
+
+    updateJoystick(event);
+  }
+);
+
+ui.controller.addEventListener(
+  "pointermove",
+  event => {
+    if (
+      !joystick.active ||
+      event.pointerId !== joystick.pointerId
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    updateJoystick(event);
+  }
+);
+
+ui.controller.addEventListener(
+  "pointerup",
+  event => {
+    if (
+      event.pointerId === joystick.pointerId
+    ) {
+      resetJoystick();
+    }
+  }
+);
+
+ui.controller.addEventListener(
+  "pointercancel",
+  resetJoystick
+);
+
+ui.controller.addEventListener(
+  "lostpointercapture",
+  resetJoystick
+);
 
 function togglePause() {
   if (state !== "playing") return;
