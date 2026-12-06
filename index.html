@@ -1764,13 +1764,20 @@ function draw() {
     }
   }
 
-  function drawShip(x, y, color, alpha = 1, size = 1) {
+function drawShip(
+  x,
+  y,
+  color,
+  alpha = 1,
+  size = 1,
+  solid = false
+) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(size, size);
     ctx.globalAlpha = alpha;
     ctx.strokeStyle = color;
-    ctx.fillStyle = `${color}22`;
+    ctx.fillStyle = solid ? "#ffffff" : `${color}22`;
     ctx.lineWidth = 2;
     ctx.shadowColor = color;
     ctx.shadowBlur = 13;
@@ -1802,7 +1809,14 @@ function draw() {
       return;
     }
 
-    drawShip(player.x, player.y, "#f3fbff", 1, 1.05);
+    drawShip(
+  player.x,
+  player.y,
+  "#ffffff",
+  1,
+  1.05,
+  true
+);
   }
 
   function drawEchoes() {
