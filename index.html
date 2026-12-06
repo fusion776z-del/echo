@@ -2070,34 +2070,56 @@ function drawParticles() {
     pointerActive = false;
   });
 
-  window.addEventListener("keydown", event => {
-    keys.add(event.code);
+window.addEventListener("keydown", event => {
+  keys.add(event.code);
 
-    if (
-      ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"]
-        .includes(event.code)
-    ) {
-      event.preventDefault();
-    }
-
-if (event.code === "Space") {
-  /*
-    キーを押しっぱなしにしたときの
-    連続実行を防止
-  */
-  if (event.repeat) return;
-
-  if (state === "title") {
-    startGame();
-  } else if (state === "playing") {
-    useBurst();
+  if (
+    [
+      "ArrowUp",
+      "ArrowDown",
+      "ArrowLeft",
+      "ArrowRight",
+      "Space"
+    ].includes(event.code)
+  ) {
+    event.preventDefault();
   }
-}
 
-if (event.code === "Escape") {
-  togglePause();
-}
-  });
+  if (event.code === "Space" && !event.repeat) {
+    if (state === "title") {
+      /* 作戦開始ボタンをSpaceで押す */
+      ui.start.click();
+    } else if (state === "result") {
+      /* 次のループボタンをSpaceで押す */
+      const nextButton =
+        document.querySelector("#nextLoop");
+
+      if (nextButton) {
+        nextButton.click();
+      }
+    } else if (state === "ending") {
+      /* もう一度ボタンをSpaceで押す */
+      const retryButton =
+        document.querySelector("#retry");
+
+      if (retryButton) {
+        retryButton.click();
+      }
+    } else if (state === "playing") {
+      if (paused) {
+        /* 一時停止中は再開 */
+        togglePause();
+      } else {
+        /* プレイ中はバースト */
+        useBurst();
+      }
+    }
+  }
+
+  if (event.code === "Escape") {
+    togglePause();
+  }
+});
 
   window.addEventListener("keyup", event => {
     keys.delete(event.code);
