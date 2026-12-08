@@ -3712,7 +3712,7 @@ function togglePause() {
 }
 
 async function startGame() {
-  /* 二重スタートを防ぐ */
+
   if (state !== "title") return;
 
   const started = await AudioManager.init();
@@ -3746,7 +3746,7 @@ ui.start.addEventListener("click", startGame);
 
 ui.pause.addEventListener("click", togglePause);
 
-/* スマホ・マウス共通のバーストボタン */
+
 ui.burst.addEventListener("pointerdown", event => {
   event.preventDefault();
   event.stopPropagation();
@@ -3770,7 +3770,7 @@ ui.sound.addEventListener("click", async () => {
       : "サウンドを消す"
   );
 
-  /* ミュート解除時に確認音を鳴らす */
+
   if (!muted) {
     AudioManager.testSound();
   }
@@ -3797,9 +3797,7 @@ function gameLoop(timestamp) {
 resize();
 updateUI();
 
-/*
-  ページを開いたら必ずタイトル画面から開始
-*/
+
 showTitleScreen();
 
 requestAnimationFrame(gameLoop);
