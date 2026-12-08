@@ -273,7 +273,30 @@
     text-align: left;
     line-height: 1.9;
   }
+.new-record {
+  margin-bottom: 8px;
+  color: #ffd166;
+  font-weight: 900;
+  font-size: 20px;
+  text-align: center;
+  letter-spacing: 0.12em;
+  text-shadow:
+    0 0 10px #ffd166,
+    0 0 22px rgba(255, 120, 183, 0.7);
+  animation: recordPulse 0.7s ease-in-out infinite alternate;
+}
 
+@keyframes recordPulse {
+  from {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+
+  to {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
   .primary {
     width: 100%;
     padding: 13px;
@@ -306,32 +329,7 @@
     background-size: 18px 18px;
   }
 
-  .echo-line::after {
-    content: "";
-    position: absolute;
-    left: 8%;
-    top: 34px;
-    width: 84%;
-    height: 2px;
-    background: linear-gradient(90deg, transparent, #67e8f9, #b794f6, transparent);
-    transform: rotate(-7deg);
-    box-shadow: 0 0 9px #67e8f9;
-  }
 
-  @media (max-width: 420px) {
-    #app {
-      border: 0;
-    }
-
-    #bottomHud {
-      grid-template-columns: 85px 1fr 66px;
-    }
-
-    #burst {
-      width: 58px;
-      height: 58px;
-    }
-  }
 #mobileController {
   position: absolute;
   z-index: 6;
@@ -403,7 +401,30 @@
     display: block;
   }
 }
+.high-score {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 12px 0 10px;
+  color: #a9badb;
+  letter-spacing: 0.16em;
+}
 
+.high-score span {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.high-score strong {
+  color: #ffd166;
+  font-size: 30px;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  text-shadow:
+    0 0 8px rgba(255, 209, 102, 0.9),
+    0 0 20px rgba(255, 177, 77, 0.45);
+}
 </style>
 </head>
 <body>
@@ -509,6 +530,7 @@ const ECHO_COLORS = [
   let loopNumber = 1;
   let loopTime = 0;
   let score = 0;
+  let highScore = loadHighScore();
   let hp = 3;
   let currentRecord = [];
   let previousRecords = [];
@@ -519,8 +541,12 @@ const ECHO_COLORS = [
   let flash = 0;
   let burstAvailable = true;
   let boss = null;
-  let miniBossSpawned = false;
+let miniBossSpawned = false;
 let pointerActive = false;
+
+/* LOOP 5の艦隊完成カットイン */
+let fleetIntroTime = 0;
+let fleetIntroSoundStep = -1;
 
 const joystick = {
   active: false,
@@ -1074,7 +1100,7 @@ startMusic(mode = "normal") {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     spriteCache.clear();
-    idleDrawn = false;
+
     bgCache = document.createElement("canvas");
     bgCache.width = canvas.width;
     bgCache.height = canvas.height;
@@ -1112,9 +1138,131 @@ startMusic(mode = "normal") {
     player.y = clamp(player.y, 90, H - 92);
   }
 
+function loadHighScore() {
+  try {
+    const saved =
+      localStorage.getItem("echoFleetHighScore");
+
+    const value = Number(saved);
+
+    return Number.isFinite(value)
+      ? Math.max(0, value)
+      : 0;
+  } catch (error) {
+    return 0;
+  }
+}
+
+function saveHighScore() {
+  if (score <= highScore) return;
+
+  highScore = score;
+
+  try {
+    localStorage.setItem(
+      "echoFleetHighScore",
+      String(Math.floor(highScore))
+    );
+  } catch (error) {
+    console.warn(
+      "ハイスコアを保存できませんでした。",
+      error
+    );
+  }
+}
+
   function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
   }
+
+function showTitleScreen() {
+  /*
+    タイトル状態へ戻す
+  */
+  state = "title";
+  paused = false;
+  loopNumber = 1;
+  loopTime = 0;
+
+  AudioManager.stopMusic();
+
+  /*
+    ゲーム内オブジェクトを片付ける
+  */
+  boss = null;
+  miniBossSpawned = false;
+
+  bullets.length = 0;
+  enemyBullets.length = 0;
+  enemies.length = 0;
+  particles.length = 0;
+  bursts.length = 0;
+
+  /*
+    HUDを初期状態へ戻す
+  */
+  hp = 3;
+  score = 0;
+
+  ui.bossPanel.style.display = "none";
+  ui.burst.disabled = false;
+  ui.pause.textContent = "Ⅱ";
+
+  /*
+    タイトル画面を再作成
+  */
+  ui.overlay.innerHTML = `
+    <div class="card">
+      <h1>エコー艦隊</h1>
+
+<div class="subtitle">
+  4回の出撃で航路を刻み、<br>
+  5回目に自分だけの艦隊を完成させる。
+</div>
+
+<div class="echo-line">
+  <div class="high-score">
+    <span>HI SCORE</span>
+    <strong>
+      ${String(Math.floor(highScore)).padStart(6, "0")}
+    </strong>
+  </div>
+</div>
+
+      <button
+        class="primary"
+        id="start"
+        type="button"
+      >
+        ▶ 作戦開始
+      </button>
+
+      <div class="help">
+        PC：Spaceで開始<br>
+        WASD／矢印キーで移動<br>
+        プレイ中はSpaceでバースト
+        <br><br>
+        スマホ：左下スティックで移動<br>
+        右下ボタンでバースト
+      </div>
+    </div>
+  `;
+
+  ui.overlay.classList.remove("hidden");
+
+  /*
+    innerHTMLで作り直した開始ボタンを再取得
+  */
+  ui.start =
+    document.querySelector("#start");
+
+  ui.start.addEventListener(
+    "click",
+    startGame
+  );
+
+  updateUI();
+}
 
   function resetRun() {
     loopNumber = 1;
@@ -1124,30 +1272,64 @@ startMusic(mode = "normal") {
     startLoop();
   }
 
-  function startLoop() {
+function startLoop() {
+  paused = false;
+  loopTime = 0;
+  hp = 3;
+
+  currentRecord = [];
+
+  sampleAccumulator = 0;
+  spawnAccumulator = 0;
+  shotAccumulator = 0;
+
+  burstAvailable = true;
+  boss = null;
+  miniBossSpawned = false;
+
+  fleetIntroTime = 0;
+  fleetIntroSoundStep = -1;
+
+  bullets.length = 0;
+  enemyBullets.length = 0;
+  enemies.length = 0;
+  particles.length = 0;
+  bursts.length = 0;
+
+  player.x = W / 2;
+  player.y = H - 115;
+  player.invulnerable = 1.2;
+
+  if (ui.stickKnob) {
+    resetJoystick();
+  }
+
+  ui.burst.disabled = false;
+  ui.bossPanel.style.display = "none";
+  ui.bossBar.style.width = "100%";
+
+  ui.overlay.classList.add("hidden");
+
+  /*
+    LOOP 5だけ、戦闘前に3秒カットインを再生する。
+    LOOP 1〜4は今までどおりすぐ戦闘開始。
+  */
+  if (loopNumber === MAX_LOOPS) {
+    state = "fleetIntro";
+
+    ui.burst.disabled = true;
+
+    AudioManager.stopMusic();
+    AudioManager.loopStart(loopNumber);
+  } else {
     state = "playing";
-    paused = false;
-    loopTime = 0;
-    hp = 3;
-    currentRecord = [];
-    sampleAccumulator = 0;
-    spawnAccumulator = 0;
-    shotAccumulator = 0;
-    burstAvailable = true;
-    boss = null;
-    miniBossSpawned = false;
-    bullets.length = 0;
-    enemyBullets.length = 0;
-    enemies.length = 0;
-    particles.length = 0;
-    bursts.length = 0;
 
-    player.x = W / 2;
-    player.y = H - 115;
-player.invulnerable = 1.2;
+    AudioManager.loopStart(loopNumber);
+    AudioManager.startMusic("normal");
+  }
 
-if (ui.stickKnob) {
-  resetJoystick();
+
+  updateUI();
 }
 
 ui.burst.disabled = false;
@@ -1170,7 +1352,7 @@ if (loopNumber === MAX_LOOPS) {
 } else {
   AudioManager.startMusic("normal");
 }
-  }
+  
 
 function spawnMiniBoss() {
   if (boss || miniBossSpawned) return;
@@ -1178,31 +1360,85 @@ function spawnMiniBoss() {
 
   miniBossSpawned = true;
 
-  const hpValue = 260 + loopNumber * 110;
+  const miniBossData = [
+    null,
+
+    {
+      type: "arrow",
+      name: "ARROW SENTINEL",
+      hp: 380,
+      radius: 32,
+      fireTimer: 1.15,
+      color: "#67e8f9"
+    },
+
+    {
+      type: "wing",
+      name: "TWIN WING",
+      hp: 500,
+      radius: 36,
+      fireTimer: 1.05,
+      color: "#b794f6"
+    },
+
+    {
+      type: "ring",
+      name: "ORBIT KEEPER",
+      hp: 620,
+      radius: 38,
+      fireTimer: 1.2,
+      color: "#ff78b7"
+    },
+
+    {
+      type: "cross",
+      name: "CHRONO GUARD",
+      hp: 760,
+      radius: 42,
+      fireTimer: 0.9,
+      color: "#ffd166"
+    }
+  ];
+
+  const data =
+    miniBossData[loopNumber];
 
   boss = {
     kind: "mini",
+    type: data.type,
+    name: data.name,
+    color: data.color,
+
     x: W / 2,
-    y: 135,
-    radius: 34,
-    hp: hpValue,
-    maxHp: hpValue,
-    fireTimer: 1.1,
-    movementTime: 0
+    y: 145,
+
+    radius: data.radius,
+    hp: data.hp,
+    maxHp: data.hp,
+
+    fireTimer: data.fireTimer,
+    movementTime: 0,
+
+    /*
+      特殊攻撃の進行に使用
+    */
+    attackPhase: 0
   };
 
   ui.bossName.textContent =
-    `MID BOSS ${loopNumber}`;
+    `MID BOSS：${data.name}`;
 
   ui.bossPanel.style.display = "block";
   ui.bossBar.style.width = "100%";
 
   uiCache.bar = -1;
 
-  AudioManager.loopStart(loopNumber + 1);
+  AudioManager.loopStart(
+    loopNumber + 1
+  );
 
-  flash = Math.max(flash, 0.2);
-  shake = Math.max(shake, 5);
+  flash = Math.max(flash, 0.25);
+  shake = Math.max(shake, 7);
 }
 
 function spawnFinalBoss() {
@@ -1226,6 +1462,58 @@ function spawnFinalBoss() {
   uiCache.bar = -1;
 }
 
+function finishFleetIntro() {
+  if (state !== "fleetIntro") return;
+
+  fleetIntroTime = 4;
+
+  /*
+    最終ボスを先に作成
+  */
+  spawnFinalBoss();
+
+  /*
+    通常戦闘へ切り替える
+  */
+  state = "playing";
+  paused = false;
+
+  /*
+    バーストを使用可能にする
+  */
+  burstAvailable = true;
+  ui.burst.disabled = false;
+
+  /*
+    戦闘開始時点を0秒に戻す
+  */
+  loopTime = 0;
+  sampleAccumulator = 0;
+  shotAccumulator = 0;
+  spawnAccumulator = 0;
+
+  /*
+    エコーのバースト再生状態をリセット
+  */
+  clearReplayFlags();
+
+  /*
+    最終ボスBGMを開始
+  */
+  AudioManager.startMusic("boss");
+
+  /*
+    戦闘開始時の演出
+  */
+  flash = 0.45;
+  shake = 10;
+
+  /*
+    HUDを更新
+  */
+  updateUI();
+}
+
 function finishLoop() {
   AudioManager.stopMusic();
   AudioManager.loopComplete();
@@ -1239,7 +1527,8 @@ function finishLoop() {
 
     const kills = enemies.filter(enemy => enemy.dead).length;
     const echoCount = previousRecords.length;
-
+const isNewRecord =
+  score >= highScore && score > 0;
     ui.overlay.innerHTML = `
       <div class="card">
         <h2>LOOP ${loopNumber} COMPLETE</h2>
@@ -1266,6 +1555,13 @@ function finishLoop() {
   }
 
 function showEnding(victory) {
+  const previousHighScore = highScore;
+
+  saveHighScore();
+
+  const isNewRecord =
+    score > previousHighScore;
+
   AudioManager.stopMusic();
 
   if (victory) {
@@ -1288,16 +1584,27 @@ function showEnding(victory) {
               : "クロノ・コアを破壊できなかった。航路とバーストの時刻を組み直そう。"
           }
         </div>
-        <div class="stats">
-          最終スコア：${String(score).padStart(6, "0")}<br>
-          記録したエコー：${Math.min(previousRecords.length, 3)}機
-        </div>
-        <button class="primary" id="retry" type="button">↻ もう一度</button>
+<div class="stats">
+  ${
+    isNewRecord
+      ? '<div class="new-record">NEW RECORD!</div>'
+      : ""
+  }
+
+  最終スコア：${String(Math.floor(score)).padStart(6, "0")}<br>
+  ハイスコア：${String(Math.floor(highScore)).padStart(6, "0")}<br>
+  記録したエコー：${Math.min(previousRecords.length, 4)}機
+</div>
+       <button class="primary" id="retry" type="button">
+  ▶ タイトルへ戻る
+</button>
       </div>
     `;
 
     ui.overlay.classList.remove("hidden");
-    document.querySelector("#retry").addEventListener("click", resetRun);
+document
+  .querySelector("#retry")
+  .addEventListener("click", showTitleScreen);
   }
 
   function recordFrame() {
@@ -1437,44 +1744,230 @@ function enemyShoot(enemy) {
 function bossShoot() {
   if (!boss) return;
 
-  const finalBoss =
-    boss.kind === "final";
-
-  const lowHp =
-    boss.hp < boss.maxHp * 0.5;
-
-  let count;
-
-  if (finalBoss) {
-    count = lowHp ? 13 : 9;
-  } else {
-    count = lowHp ? 9 : 7;
+  if (boss.kind === "final") {
+    shootFinalBoss();
+    return;
   }
 
-  const start = Math.PI * 0.15;
-  const end = Math.PI * 0.85;
+  if (boss.type === "arrow") {
+    shootArrowBoss();
+  } else if (boss.type === "wing") {
+    shootWingBoss();
+  } else if (boss.type === "ring") {
+    shootRingBoss();
+  } else if (boss.type === "cross") {
+    shootCrossBoss();
+  }
+
+  AudioManager.enemyShoot();
+}
+
+function addEnemyBullet(
+  x,
+  y,
+  angle,
+  speed,
+  radius,
+  color
+) {
+  enemyBullets.push({
+    x,
+    y,
+    vx: Math.cos(angle) * speed,
+    vy: Math.sin(angle) * speed,
+    radius,
+    color
+  });
+}
+
+/*
+  LOOP 1中ボス
+  下方向への扇状弾
+*/
+function shootArrowBoss() {
+  if (!boss) return;
+
+  const count = 7;
+  const center = Math.PI / 2;
+  const spread = 0.75;
 
   for (let i = 0; i < count; i++) {
     const rate = i / (count - 1);
 
     const angle =
-      start + (end - start) * rate;
+      center -
+      spread / 2 +
+      spread * rate;
 
-    const speed = finalBoss
-      ? 155 + (i % 2) * 35
-      : 135 + (i % 2) * 25;
+    addEnemyBullet(
+      boss.x,
+      boss.y + 20,
+      angle,
+      175,
+      4,
+      "#67e8f9"
+    );
+  }
+}
 
-    enemyBullets.push({
-      x: boss.x,
-      y: boss.y + 24,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
-      radius: finalBoss ? 4.5 : 4,
-      color:
-        i % 2 === 0
-          ? "#ffb14d"
-          : "#ff638d"
-    });
+/*
+  LOOP 2中ボス
+  左右の翼から交差する弾
+*/
+function shootWingBoss() {
+  if (!boss) return;
+
+  const leftX = boss.x - 34;
+  const rightX = boss.x + 34;
+
+  for (let i = 0; i < 5; i++) {
+    const offset =
+      (i - 2) * 0.11;
+
+    addEnemyBullet(
+      leftX,
+      boss.y + 8,
+      Math.PI / 2 + 0.32 + offset,
+      185,
+      4,
+      "#b794f6"
+    );
+
+    addEnemyBullet(
+      rightX,
+      boss.y + 8,
+      Math.PI / 2 - 0.32 - offset,
+      185,
+      4,
+      "#d8b4fe"
+    );
+  }
+}
+
+/*
+  LOOP 3中ボス
+  回転する全方向弾
+*/
+function shootRingBoss() {
+  if (!boss) return;
+
+  const count = 14;
+
+  boss.attackPhase += 0.22;
+
+  for (let i = 0; i < count; i++) {
+    const angle =
+      boss.attackPhase +
+      Math.PI * 2 * i / count;
+
+    addEnemyBullet(
+      boss.x,
+      boss.y,
+      angle,
+      130,
+      4,
+      i % 2 === 0
+        ? "#ff78b7"
+        : "#ffb0d1"
+    );
+  }
+}
+
+/*
+  LOOP 4中ボス
+  自機を狙う高速5連射
+*/
+function shootCrossBoss() {
+  if (!boss) return;
+
+  const dx = player.x - boss.x;
+  const dy = player.y - boss.y;
+
+  const targetAngle =
+    Math.atan2(dy, dx);
+
+  const spreads = [
+    -0.22,
+    -0.11,
+    0,
+    0.11,
+    0.22
+  ];
+
+  spreads.forEach(
+    (offset, index) => {
+      addEnemyBullet(
+        boss.x,
+        boss.y + 18,
+        targetAngle + offset,
+        220 + index * 6,
+        index === 2 ? 5 : 4,
+        index === 2
+          ? "#ffffff"
+          : "#ffd166"
+      );
+    }
+  );
+
+  /*
+    縦横方向にも遅い弾を出す
+  */
+  const crossAngles = [
+    0,
+    Math.PI / 2,
+    Math.PI,
+    Math.PI * 1.5
+  ];
+
+  crossAngles.forEach(angle => {
+    addEnemyBullet(
+      boss.x,
+      boss.y,
+      angle,
+      115,
+      4,
+      "#ff9f43"
+    );
+  });
+}
+
+/*
+  LOOP 5最終ボス
+  現在の攻撃パターンを維持
+*/
+function shootFinalBoss() {
+  if (!boss) return;
+
+  const lowHp =
+    boss.hp < boss.maxHp * 0.5;
+
+  const count =
+    lowHp ? 13 : 9;
+
+  const start = Math.PI * 0.15;
+  const end = Math.PI * 0.85;
+
+  for (let i = 0; i < count; i++) {
+    const rate =
+      i / (count - 1);
+
+    const angle =
+      start +
+      (end - start) * rate;
+
+    const speed =
+      155 + (i % 2) * 35;
+
+    addEnemyBullet(
+      boss.x,
+      boss.y + 24,
+      angle,
+      speed,
+      4.5,
+      i % 2 === 0
+        ? "#ffb14d"
+        : "#ff638d"
+    );
   }
 
   AudioManager.enemyShoot();
@@ -1622,20 +2115,29 @@ function updateBoss(dt) {
 
   boss.fireTimer -= dt;
 
-  if (boss.fireTimer <= 0) {
-    const lowHp =
-      boss.hp < boss.maxHp * 0.5;
+if (boss.fireTimer <= 0) {
+  const lowHp =
+    boss.hp < boss.maxHp * 0.5;
 
-    if (boss.kind === "final") {
-      boss.fireTimer =
-        lowHp ? 0.65 : 0.95;
-    } else {
-      boss.fireTimer =
-        lowHp ? 0.85 : 1.2;
-    }
-
-    bossShoot();
+  if (boss.kind === "final") {
+    boss.fireTimer =
+      lowHp ? 0.65 : 0.95;
+  } else if (boss.type === "arrow") {
+    boss.fireTimer =
+      lowHp ? 0.75 : 1.15;
+  } else if (boss.type === "wing") {
+    boss.fireTimer =
+      lowHp ? 0.7 : 1.05;
+  } else if (boss.type === "ring") {
+    boss.fireTimer =
+      lowHp ? 0.65 : 1.1;
+  } else if (boss.type === "cross") {
+    boss.fireTimer =
+      lowHp ? 0.5 : 0.85;
   }
+
+  bossShoot();
+}
 
   if (boss.hp <= 0) {
     if (boss.kind === "mini") {
@@ -1911,13 +2413,89 @@ function explode(x, y, color, count) {
 function update(dt) {
   if (paused) return;
 
-  /*
-    ボス爆発中はゲーム進行を停止し、
-    星、爆発粒子、爆発リングだけを動かす。
-  */
+  if (state === "fleetIntro") {
+    fleetIntroTime += dt;
+
+    flash = Math.max(0, flash - dt);
+    shake *= Math.pow(0.025, dt);
+
+    updateStars(dt);
+    updateParticles(dt);
+    updateBursts(dt);
+
+    const soundStep = Math.min(
+      3,
+      Math.floor(
+        Math.max(
+          0,
+          fleetIntroTime - 0.25
+        ) / 0.25
+      )
+    );
+
+    if (
+      fleetIntroTime >= 0.25 &&
+      soundStep > fleetIntroSoundStep
+    ) {
+      fleetIntroSoundStep = soundStep;
+
+      AudioManager.tone({
+        frequency: 430 + soundStep * 110,
+        endFrequency: 690 + soundStep * 140,
+        duration: 0.18,
+        volume: 0.11,
+        type: "triangle"
+      });
+
+      flash = Math.max(flash, 0.1);
+    }
+
+    if (
+      fleetIntroTime >= 1.5 &&
+      fleetIntroTime - dt < 1.5
+    ) {
+      AudioManager.burst();
+
+      bursts.push({
+        x: W / 2,
+        y: H * 0.55,
+        radius: 10,
+        maxRadius: Math.max(W, H) * 0.55,
+        life: 0.8,
+        maxLife: 0.8,
+        owner: "echo",
+        justCreated: false
+      });
+
+      flash = 0.5;
+      shake = 13;
+    }
+
+    if (
+      fleetIntroTime >= 3 &&
+      fleetIntroTime - dt < 3
+    ) {
+      AudioManager.tone({
+        frequency: 180,
+        endFrequency: 70,
+        duration: 0.55,
+        volume: 0.18,
+        type: "sawtooth"
+      });
+
+      shake = 8;
+    }
+
+    if (fleetIntroTime >= 4) {
+      finishFleetIntro();
+    }
+
+    return;
+  }
+
   if (state === "bossExplosion") {
     flash = Math.max(0, flash - dt);
-    shake *= Math.pow(.025, dt);
+    shake *= Math.pow(0.025, dt);
 
     updateStars(dt);
     updateParticles(dt);
@@ -1929,65 +2507,412 @@ function update(dt) {
   if (state !== "playing") return;
 
   loopTime += dt;
+
   flash = Math.max(0, flash - dt);
-  shake *= Math.pow(.025, dt);
+  shake *= Math.pow(0.025, dt);
+
   if (
-  loopNumber < MAX_LOOPS &&
-  loopTime >= 15 &&
-  !miniBossSpawned &&
-  !boss
-) {
-  spawnMiniBoss();
+    loopNumber < MAX_LOOPS &&
+    loopTime >= 15 &&
+    !miniBossSpawned &&
+    !boss
+  ) {
+    spawnMiniBoss();
+  }
+
+  updateStars(dt);
+  updatePlayer(dt);
+  updateEchoes(dt);
+  replayEchoBursts();
+  updateEnemies(dt);
+  updateBoss(dt);
+  updateBullets(dt);
+  updateBursts(dt);
+  updateParticles(dt);
+
+  sampleAccumulator += dt;
+
+  while (sampleAccumulator >= SAMPLE_RATE) {
+    sampleAccumulator -= SAMPLE_RATE;
+    recordFrame();
+  }
+
+  if (
+    loopTime >= LOOP_SECONDS &&
+    state === "playing"
+  ) {
+    clearReplayFlags();
+    finishLoop();
+  }
+
+  updateUI();
 }
-    updateStars(dt);
-    updatePlayer(dt);
-    updateEchoes(dt);
-    replayEchoBursts();
-    updateEnemies(dt);
-    updateBoss(dt);
-    updateBullets(dt);
-    updateBursts(dt);
-    updateParticles(dt);
 
-    sampleAccumulator += dt;
-    while (sampleAccumulator >= SAMPLE_RATE) {
-      sampleAccumulator -= SAMPLE_RATE;
-      recordFrame();
-    }
-
-    if (loopTime >= LOOP_SECONDS && state === "playing") {
-      clearReplayFlags();
-      finishLoop();
-    }
-
-    updateUI();
+function setText(key, el, value) {
+  if (uiCache[key] !== value) {
+    uiCache[key] = value;
+    el.textContent = value;
   }
+}
 
-  function setText(key, el, value) {
-    if (uiCache[key] !== value) {
-      uiCache[key] = value;
-      el.textContent = value;
-    }
-  }
+function updateUI() {
+  setText(
+    "score",
+    ui.score,
+    String(Math.floor(score)).padStart(6, "0")
+  );
 
-  function updateUI() {
-    setText("score", ui.score, String(Math.floor(score)).padStart(6, "0"));
-    setText("time", ui.time, Math.max(0, LOOP_SECONDS - loopTime).toFixed(1));
-    setText("loop", ui.loop, `${loopNumber} / ${MAX_LOOPS}`);
-    setText(
-      "hp",
-      ui.hp,
-      "♥".repeat(Math.max(0, hp)) + "♡".repeat(Math.max(0, 3 - hp))
+  setText(
+    "time",
+    ui.time,
+    Math.max(
+      0,
+      LOOP_SECONDS - loopTime
+    ).toFixed(1)
+  );
+
+  setText(
+    "loop",
+    ui.loop,
+    `${loopNumber} / ${MAX_LOOPS}`
+  );
+
+  setText(
+    "hp",
+    ui.hp,
+    "♥".repeat(Math.max(0, hp)) +
+      "♡".repeat(Math.max(0, 3 - hp))
+  );
+
+  if (boss) {
+    const percent = clamp(
+      boss.hp / boss.maxHp * 100,
+      0,
+      100
     );
 
-    if (boss) {
-      const percent = clamp(boss.hp / boss.maxHp * 100, 0, 100);
-      if (uiCache.bar !== percent) {
-        uiCache.bar = percent;
-        ui.bossBar.style.width = `${percent}%`;
-      }
+    if (uiCache.bar !== percent) {
+      uiCache.bar = percent;
+      ui.bossBar.style.width =
+        `${percent}%`;
     }
   }
+}
+
+function drawFleetIntro() {
+  const t = fleetIntroTime;
+
+  /*
+    画面を暗くする
+  */
+  ctx.save();
+
+  ctx.fillStyle = "rgba(2, 6, 23, 0.72)";
+  ctx.fillRect(0, 0, W, H);
+
+  /*
+    背景の同期リング
+  */
+  const ringX = W / 2;
+  const ringY = H * 0.53;
+
+  ctx.strokeStyle = "rgba(103, 232, 249, 0.45)";
+  ctx.lineWidth = 2;
+  ctx.shadowColor = "#67e8f9";
+  ctx.shadowBlur = 18;
+
+  ctx.beginPath();
+  ctx.arc(
+    ringX,
+    ringY,
+    90 + Math.sin(t * 7) * 6,
+    0,
+    Math.PI * 2
+  );
+  ctx.stroke();
+
+  ctx.globalAlpha = 0.35;
+
+  ctx.beginPath();
+  ctx.arc(
+    ringX,
+    ringY,
+    130 + Math.sin(t * 5) * 10,
+    0,
+    Math.PI * 2
+  );
+  ctx.stroke();
+
+  ctx.globalAlpha = 1;
+
+  /*
+    0.00〜0.25秒：FINAL LOOP
+  */
+  if (t < 0.25) {
+    const alpha = clamp(t / 0.12, 0, 1);
+
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = "#eef9ff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "italic 900 42px sans-serif";
+    ctx.shadowColor = "#67e8f9";
+    ctx.shadowBlur = 22;
+
+    ctx.fillText(
+      "FINAL LOOP",
+      W / 2,
+      H * 0.48
+    );
+
+    ctx.restore();
+    return;
+  }
+
+  /*
+    艦隊表示位置
+  */
+  const fleetY = H * 0.56;
+
+const formation = [
+  {
+    x: W / 2 - 118,
+    y: fleetY + 22,
+    color: ECHO_COLORS[0],
+    appear: 0.3
+  },
+  {
+    x: W / 2 - 60,
+    y: fleetY - 5,
+    color: ECHO_COLORS[1],
+    appear: 0.6
+  },
+  {
+    x: W / 2 + 60,
+    y: fleetY - 5,
+    color: ECHO_COLORS[2],
+    appear: 0.9
+  },
+  {
+    x: W / 2 + 118,
+    y: fleetY + 22,
+    color: ECHO_COLORS[3],
+    appear: 1.2
+  }
+];
+
+  /*
+    0.25〜1.25秒：エコーを順番に表示
+  */
+  formation.forEach((unit, index) => {
+    if (t < unit.appear) return;
+
+    const progress = clamp(
+      (t - unit.appear) / 0.22,
+      0,
+      1
+    );
+
+    const startX =
+      index < 2 ? -55 : W + 55;
+
+    const x =
+      startX + (unit.x - startX) * easeOut(progress);
+
+    const alpha =
+      0.25 + progress * 0.75;
+
+    /*
+      航跡
+    */
+    ctx.save();
+    ctx.globalAlpha = progress * 0.65;
+    ctx.strokeStyle = unit.color;
+    ctx.shadowColor = unit.color;
+    ctx.shadowBlur = 14;
+    ctx.lineWidth = 3;
+
+    ctx.beginPath();
+    ctx.moveTo(startX, unit.y + 35);
+    ctx.lineTo(x, unit.y);
+    ctx.stroke();
+    ctx.restore();
+
+    drawShip(
+      x,
+      unit.y,
+      unit.color,
+      alpha,
+      1.03
+    );
+  });
+
+  if (t >= 0.3 && t < 1.5) {
+    drawCutInText(
+      "全航路、再現。",
+      H * 0.72,
+      25,
+      "#eef9ff"
+    );
+  }
+
+  /*
+    1.5秒以降：白い現在機が中央へ合流
+  */
+  if (t >= 1.5) {
+    const joinProgress = clamp(
+      (t - 1.5) / 0.4,
+      0,
+      1
+    );
+
+    const currentY =
+      H + 50 +
+      (fleetY - H - 50) *
+      easeOut(joinProgress);
+
+    drawShip(
+      W / 2,
+      currentY,
+      "#ffffff",
+      1,
+      1.28,
+      true
+    );
+  }
+
+  /*
+    1.5〜3秒：艦隊完成
+  */
+  if (t >= 1.5 && t < 3) {
+    const titleAlpha = clamp(
+      (t - 1.5) / 0.2,
+      0,
+      1
+    );
+
+    ctx.globalAlpha = titleAlpha;
+
+    drawCutInText(
+      "ECHO FLEET",
+      H * 0.30,
+      34,
+      "#ffffff"
+    );
+
+    drawCutInText(
+      "COMPLETE",
+      H * 0.365,
+      42,
+      "#67e8f9"
+    );
+
+    ctx.globalAlpha = 1;
+  }
+
+  /*
+    2.25〜3.00秒：最終ボスのシルエット
+  */
+  if (t >= 3) {
+    const bossProgress = clamp(
+      (t - 3) / 0.5,
+      0,
+      1
+    );
+
+    const bossY =
+      -80 + (H * 0.20 + 80) *
+      easeOut(bossProgress);
+
+    drawCutInBoss(
+      W / 2,
+      bossY,
+      bossProgress
+    );
+
+    drawCutInText(
+      "5機による、最初の総攻撃だ。",
+      H * 0.70,
+      18,
+      "#f3f7ff"
+    );
+
+    drawCutInText(
+      "全機、攻撃開始！",
+      H * 0.77,
+      30,
+      "#ff78b7"
+    );
+  }
+
+  ctx.restore();
+}
+
+function drawCutInText(
+  text,
+  y,
+  size,
+  color
+) {
+  ctx.save();
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font =
+    `italic 900 ${size}px sans-serif`;
+
+  ctx.fillStyle = color;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 18;
+
+  ctx.fillText(text, W / 2, y);
+
+  ctx.restore();
+}
+
+function drawCutInBoss(x, y, alpha) {
+  ctx.save();
+
+  ctx.translate(x, y);
+  ctx.globalAlpha = alpha;
+
+  ctx.strokeStyle = "#ff6696";
+  ctx.fillStyle = "rgba(255, 70, 120, 0.16)";
+  ctx.lineWidth = 3;
+
+  ctx.shadowColor = "#ff4f8d";
+  ctx.shadowBlur = 25;
+
+  ctx.beginPath();
+  ctx.moveTo(0, -31);
+  ctx.lineTo(28, -10);
+  ctx.lineTo(54, -27);
+  ctx.lineTo(42, 18);
+  ctx.lineTo(18, 12);
+  ctx.lineTo(0, 35);
+  ctx.lineTo(-18, 12);
+  ctx.lineTo(-42, 18);
+  ctx.lineTo(-54, -27);
+  ctx.lineTo(-28, -10);
+  ctx.closePath();
+
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(
+    0,
+    0,
+    14 + Math.sin(fleetIntroTime * 10) * 3,
+    0,
+    Math.PI * 2
+  );
+
+  ctx.strokeStyle = "#ffbbd0";
+  ctx.stroke();
+
+  ctx.restore();
+}
 
 function draw() {
   ctx.save();
@@ -2000,13 +2925,12 @@ function draw() {
 
   ctx.translate(sx, sy);
 
-  drawBackground();
+drawBackground();
 
-  if (state === "bossExplosion") {
-    /*
-      ボス爆発中は自機、エコー、
-      衝撃波、爆発粒子だけを描画
-    */
+if (state === "fleetIntro") {
+  drawFleetIntro();
+} else if (state === "bossExplosion") {
+
     drawEchoes();
     drawPlayer();
     drawBursts();
@@ -2246,72 +3170,267 @@ function drawShip(
     }
   }
 
-  function drawEnemies() {
-    for (const e of enemies) {
-      const shield = e.type === "shield";
-      const s = e.spr || (e.spr = getSprite(
-        shield ? "enemyShield" : "enemy", 40,
-        c => paintEnemy(c, shield)
-      ));
-      blit(s, e.x, e.y);
+function drawEnemies() {
+  for (const enemy of enemies) {
+    const shield =
+      enemy.type === "shield";
+
+    const sprite =
+      enemy.spr ||
+      (
+        enemy.spr = getSprite(
+          shield
+            ? "enemyShield"
+            : "enemy",
+          40,
+          context => {
+            paintEnemy(
+              context,
+              shield
+            );
+          }
+        )
+      );
+
+    blit(
+      sprite,
+      enemy.x,
+      enemy.y
+    );
+  }
+}
+
+function drawBoss() {
+  if (!boss) return;
+
+  ctx.save();
+  ctx.translate(boss.x, boss.y);
+
+  if (boss.kind === "final") {
+    drawFinalBossShape();
+  } else if (boss.type === "arrow") {
+    drawArrowBossShape();
+  } else if (boss.type === "wing") {
+    drawWingBossShape();
+  } else if (boss.type === "ring") {
+    drawRingBossShape();
+  } else if (boss.type === "cross") {
+    drawCrossBossShape();
+  }
+
+  ctx.restore();
+}
+
+function setBossPaint(color) {
+  ctx.strokeStyle = color;
+  ctx.fillStyle = `${color}22`;
+  ctx.lineWidth = 3;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 18;
+}
+
+/*
+  LOOP 1：矢じり型
+*/
+function drawArrowBossShape() {
+  const color =
+    boss.color || "#67e8f9";
+
+  setBossPaint(color);
+
+  ctx.beginPath();
+  ctx.moveTo(0, 30);
+  ctx.lineTo(-34, -26);
+  ctx.lineTo(-10, -16);
+  ctx.lineTo(0, -34);
+  ctx.lineTo(10, -16);
+  ctx.lineTo(34, -26);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  drawBossCore(color);
+}
+
+/*
+  LOOP 2：左右翼型
+*/
+function drawWingBossShape() {
+  const color =
+    boss.color || "#b794f6";
+
+  setBossPaint(color);
+
+  ctx.beginPath();
+  ctx.moveTo(0, -20);
+  ctx.lineTo(18, 0);
+  ctx.lineTo(52, -18);
+  ctx.lineTo(42, 18);
+  ctx.lineTo(12, 12);
+  ctx.lineTo(0, 32);
+  ctx.lineTo(-12, 12);
+  ctx.lineTo(-42, 18);
+  ctx.lineTo(-52, -18);
+  ctx.lineTo(-18, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  drawBossCore(color);
+}
+
+/*
+  LOOP 3：リング型
+*/
+function drawRingBossShape() {
+  const color =
+    boss.color || "#ff78b7";
+
+  setBossPaint(color);
+
+  ctx.save();
+  ctx.rotate(
+    boss.movementTime * 0.8
+  );
+
+  ctx.beginPath();
+
+  for (let i = 0; i < 8; i++) {
+    const angle =
+      Math.PI * 2 * i / 8;
+
+    const radius =
+      i % 2 === 0 ? 48 : 34;
+
+    const x =
+      Math.cos(angle) * radius;
+
+    const y =
+      Math.sin(angle) * radius;
+
+    if (i === 0) {
+      ctx.moveTo(x, y);
+    } else {
+      ctx.lineTo(x, y);
     }
   }
 
-  function drawBoss() {
-    if (!boss) return;
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
 
-ctx.save();
-ctx.translate(boss.x, boss.y);
+  ctx.restore();
 
-if (boss.kind === "mini") {
-  ctx.scale(0.75, 0.75);
+  ctx.beginPath();
+  ctx.arc(
+    0,
+    0,
+    25,
+    0,
+    Math.PI * 2
+  );
+  ctx.stroke();
+
+  drawBossCore(color);
 }
 
-ctx.strokeStyle =
-  boss.kind === "mini"
-    ? "#ffb14d"
-    : "#ff6696";
+/*
+  LOOP 4：十字型
+*/
+function drawCrossBossShape() {
+  const color =
+    boss.color || "#ffd166";
 
-ctx.fillStyle =
-  boss.kind === "mini"
-    ? "rgba(255,177,77,.12)"
-    : "rgba(255,70,120,.08)";
+  setBossPaint(color);
 
-ctx.lineWidth = 3;
+  ctx.save();
+  ctx.rotate(
+    Math.sin(
+      boss.movementTime * 2
+    ) * 0.12
+  );
 
-ctx.shadowColor =
-  boss.kind === "mini"
-    ? "#ffb14d"
-    : "#ff4f8d";
-    ctx.shadowBlur = 18;
+  ctx.beginPath();
+  ctx.moveTo(-11, -48);
+  ctx.lineTo(11, -48);
+  ctx.lineTo(11, -14);
+  ctx.lineTo(48, -14);
+  ctx.lineTo(48, 14);
+  ctx.lineTo(11, 14);
+  ctx.lineTo(11, 48);
+  ctx.lineTo(-11, 48);
+  ctx.lineTo(-11, 14);
+  ctx.lineTo(-48, 14);
+  ctx.lineTo(-48, -14);
+  ctx.lineTo(-11, -14);
+  ctx.closePath();
 
-    ctx.beginPath();
-    ctx.moveTo(0, -31);
-    ctx.lineTo(28, -10);
-    ctx.lineTo(54, -27);
-    ctx.lineTo(42, 18);
-    ctx.lineTo(18, 12);
-    ctx.lineTo(0, 35);
-    ctx.lineTo(-18, 12);
-    ctx.lineTo(-42, 18);
-    ctx.lineTo(-54, -27);
-    ctx.lineTo(-28, -10);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+  ctx.fill();
+  ctx.stroke();
 
-    ctx.beginPath();
-    ctx.arc(0, 0, 15 + Math.sin(loopTime * 5) * 3, 0, Math.PI * 2);
-    ctx.strokeStyle = "#ffbbd0";
-    ctx.stroke();
+  ctx.restore();
 
-    ctx.beginPath();
-    ctx.arc(0, 0, 7, 0, Math.PI * 2);
-    ctx.fillStyle = "#ff4f85";
-    ctx.fill();
+  drawBossCore(color);
+}
 
-    ctx.restore();
-  }
+/*
+  最終ボス：現在の形を維持
+*/
+function drawFinalBossShape() {
+  setBossPaint("#ff6696");
+
+  ctx.beginPath();
+  ctx.moveTo(0, -31);
+  ctx.lineTo(28, -10);
+  ctx.lineTo(54, -27);
+  ctx.lineTo(42, 18);
+  ctx.lineTo(18, 12);
+  ctx.lineTo(0, 35);
+  ctx.lineTo(-18, 12);
+  ctx.lineTo(-42, 18);
+  ctx.lineTo(-54, -27);
+  ctx.lineTo(-28, -10);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  drawBossCore("#ff6696");
+}
+
+/*
+  共通の中央コア
+*/
+function drawBossCore(color) {
+  ctx.save();
+
+  ctx.strokeStyle = "#ffffff";
+  ctx.fillStyle = color;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 20;
+
+  ctx.beginPath();
+  ctx.arc(
+    0,
+    0,
+    13 + Math.sin(loopTime * 6) * 2,
+    0,
+    Math.PI * 2
+  );
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(
+    0,
+    0,
+    6,
+    0,
+    Math.PI * 2
+  );
+  ctx.fill();
+
+  ctx.restore();
+}
+
 
 function drawBursts() {
   for (const burst of bursts) {
@@ -2659,7 +3778,6 @@ ui.sound.addEventListener("click", async () => {
 
 window.addEventListener("resize", resize);
 
-let idleDrawn = false;
 
 function gameLoop(timestamp) {
   const dt = Math.min(
@@ -2669,21 +3787,21 @@ function gameLoop(timestamp) {
 
   lastTime = timestamp;
 
-  /* 画面が動かない状態（タイトル・結果・エンディング）は一度描いたら再描画しない */
-  const idle =
-    state === "title" || state === "result" || state === "ending";
-
-  if (!(idle && idleDrawn)) {
-    update(dt);
-    draw();
-    idleDrawn = idle;
-  }
+  update(dt);
+  draw();
 
   requestAnimationFrame(gameLoop);
 }
 
+
 resize();
 updateUI();
+
+/*
+  ページを開いたら必ずタイトル画面から開始
+*/
+showTitleScreen();
+
 requestAnimationFrame(gameLoop);
 
 })();
