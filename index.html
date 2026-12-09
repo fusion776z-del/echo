@@ -513,7 +513,8 @@
 const LOOP_SECONDS = 30;
 const MAX_LOOPS = 5;
 const SAMPLE_RATE = 1 / 30;
-
+const FOCUS_MOVE_SCALE = 0.45;
+const MOBILE_MOVE_SCALE = 0.72;
 const ECHO_COLORS = [
   "#67e8f9",
   "#b794f6",
@@ -555,7 +556,13 @@ const joystick = {
   active: false,
   pointerId: null,
   x: 0,
-  y: 0
+  y: 0,
+
+  /*
+    スティックを倒した強さ。
+    0が中心、1が最大。
+  */
+  power: 0
 };
 
 let stars = [];
@@ -1266,14 +1273,13 @@ function showTitleScreen() {
         ▶ 作戦開始
       </button>
 
-      <div class="help">
-        PC：Spaceで開始<br>
-        WASD／矢印キーで移動<br>
-        プレイ中はSpaceでバースト
-        <br><br>
-        スマホ：左下スティックで移動<br>
-        右下ボタンでバースト
-      </div>
+<div class="help">
+  PC：Spaceで開始／バースト<br>
+  WASD・矢印キーで移動／ShiftでFOCUS
+  <br><br>
+  スマホ：左下スティックで移動<br>
+  浅く倒すとFOCUS／右下でバースト
+</div>
     </div>
   `;
 
@@ -1756,73 +1762,260 @@ function useBurst(owner = "player", x = player.x, y = player.y) {
     }
   }
 
-  function spawnEnemy() {
-    if (loopNumber === MAX_LOOPS && Math.random() < .5) return;
-
-    const roll = Math.random();
-    let type = "drone";
-
-    if (roll > .72) type = "side";
-    if (roll > .9 && loopNumber >= 2) type = "shield";
-
-    const side = Math.random() < .5 ? -1 : 1;
-    const x = type === "side"
-      ? side < 0 ? -20 : W + 20
-      : 34 + Math.random() * (W - 68);
-
-enemies.push({
-  type,
-  x,
-  y: 80 + Math.random() * 100,
-  vx:
-    type === "side"
-      ? -side * (80 + loopNumber * 8)
-      : 0,
-  vy:
-    type === "side"
-      ? 25
-      : 45 + loopNumber * 9,
-
-  radius:
-    (type === "shield" ? 19 : 14) *
-    characterScale,
-
-  drawScale: characterScale,
-
-  hp:
-    type === "shield"
-      ? 75
-      : 30,
-
-  maxHp:
-    type === "shield"
-      ? 75
-      : 30,
-
-  fireTimer:
-    0.4 + Math.random() * 1.5,
-
-  dead: false
-});
+function spawnEnemy() {
+  /*
+    LOOP 5は最終ボスを見せるため、
+    雑魚の出現率を半分にする。
+  */
+  if (
+    loopNumber === MAX_LOOPS &&
+    Math.random() < 0.5
+  ) {
+    return;
   }
 
-function enemyShoot(enemy) {
-  const dx = player.x - enemy.x;
-  const dy = player.y - enemy.y;
-  const length = Math.hypot(dx, dy) || 1;
-  const speed = enemy.type === "shield" ? 165 : 205;
+  /*
+    ループごとに出現する敵を増やす。
+  */
+  const availableTypes = ["drone"];
 
-  enemyBullets.push({
-    x: enemy.x,
-    y: enemy.y + 8,
-    vx: dx / length * speed,
-    vy: dy / length * speed,
+  if (loopNumber >= 1) {
+    availableTypes.push("side");
+  }
+
+  if (loopNumber >= 2) {
+    availableTypes.push("shield");
+  }
+
+  if (loopNumber >= 3) {
+    availableTypes.push("zigzag");
+  }
+
+  if (loopNumber >= 4) {
+    availableTypes.push("spinner");
+  }
+
+  const type =
+    availableTypes[
+      Math.floor(
+        Math.random() *
+        availableTypes.length
+      )
+    ];
+
+  const side =
+    Math.random() < 0.5 ? -1 : 1;
+
+  let x =
+    34 + Math.random() * (W - 68);
+
+  let y =
+    85 + Math.random() * 65;
+
+  let vx = 0;
+  let vy = 50;
+  let radius = 14;
+  let hpValue = 30;
+  let fireTimer =
+    0.7 + Math.random() * 1.2;
+
+  if (type === "drone") {
+    vy = 50 + loopNumber * 7;
+    radius = 14;
+    hpValue = 30;
+  }
+
+  if (type === "side") {
+    x = side < 0 ? -25 : W + 25;
+    y = 110 + Math.random() * 180;
+
+    vx =
+      -side *
+      (90 + loopNumber * 10);
+
+    vy = 18;
+    radius = 14;
+    hpValue = 35;
+    fireTimer = 0.5 + Math.random();
+  }
+
+  if (type === "shield") {
+    vy = 30 + loopNumber * 5;
+    radius = 19;
+    hpValue = 85;
+    fireTimer = 0.8 + Math.random();
+  }
+
+  if (type === "zigzag") {
+    vy = 42 + loopNumber * 5;
+    radius = 13;
+    hpValue = 45;
+    fireTimer = 0.65 + Math.random() * 0.7;
+  }
+
+  if (type === "spinner") {
+    vy = 27 + loopNumber * 4;
+    radius = 16;
+    hpValue = 60;
+    fireTimer = 0.9 + Math.random() * 0.6;
+  }
+
+  enemies.push({
+    type,
+    x,
+    y,
+    vx,
+    vy,
+
     radius:
-  4 * characterScale,
-    color: "#ff6d82"
-  });
+      radius * characterScale,
 
-  if (Math.random() < 0.35) {
+    drawScale:
+      characterScale,
+
+    hp: hpValue,
+    maxHp: hpValue,
+
+    fireTimer,
+    dead: false,
+
+    /*
+      特殊移動・攻撃用
+    */
+    movementTime:
+      Math.random() * Math.PI * 2,
+
+    baseX: x,
+    attackPhase:
+      Math.random() * Math.PI * 2
+  });
+}
+
+function enemyShoot(enemy) {
+  if (!enemy) return;
+
+  const dx =
+    player.x - enemy.x;
+
+  const dy =
+    player.y - enemy.y;
+
+  const targetAngle =
+    Math.atan2(dy, dx);
+
+  /*
+    通常機：自機狙い単発
+  */
+  if (enemy.type === "drone") {
+    addEnemyBullet(
+      enemy.x,
+      enemy.y + 8,
+      targetAngle,
+      205,
+      4,
+      "#ff6d82"
+    );
+  }
+
+  /*
+    横切り機：進行方向へ広がる3方向弾
+  */
+  else if (enemy.type === "side") {
+    const spreads = [
+      -0.22,
+      0,
+      0.22
+    ];
+
+    spreads.forEach(offset => {
+      addEnemyBullet(
+        enemy.x,
+        enemy.y,
+        targetAngle + offset,
+        180,
+        3.8,
+        "#ff9f68"
+      );
+    });
+  }
+
+  /*
+    シールド機：遅い扇状5方向弾
+  */
+  else if (enemy.type === "shield") {
+    const spreads = [
+      -0.42,
+      -0.21,
+      0,
+      0.21,
+      0.42
+    ];
+
+    spreads.forEach(offset => {
+      addEnemyBullet(
+        enemy.x,
+        enemy.y + 12,
+        Math.PI / 2 + offset,
+        140,
+        4.5,
+        "#ffd166"
+      );
+    });
+  }
+
+  /*
+    蛇行機：時間差をつけた高速2連弾
+  */
+  else if (enemy.type === "zigzag") {
+    addEnemyBullet(
+      enemy.x - 6,
+      enemy.y + 9,
+      targetAngle - 0.08,
+      235,
+      3.5,
+      "#67e8f9"
+    );
+
+    addEnemyBullet(
+      enemy.x + 6,
+      enemy.y + 9,
+      targetAngle + 0.08,
+      235,
+      3.5,
+      "#b794f6"
+    );
+  }
+
+  /*
+    回転機：8方向へ放射弾
+  */
+  else if (enemy.type === "spinner") {
+    enemy.attackPhase += 0.18;
+
+    const count = 8;
+
+    for (let i = 0; i < count; i++) {
+      const angle =
+        enemy.attackPhase +
+        Math.PI * 2 * i / count;
+
+      addEnemyBullet(
+        enemy.x,
+        enemy.y,
+        angle,
+        120,
+        3.8,
+        i % 2 === 0
+          ? "#ff78b7"
+          : "#b794f6"
+      );
+    }
+  }
+
+  /*
+    雑魚敵の効果音は鳴らしすぎない。
+  */
+  if (Math.random() < 0.4) {
     AudioManager.enemyShoot();
   }
 }
@@ -2062,26 +2255,136 @@ function shootFinalBoss() {
   AudioManager.enemyShoot();
 }
 
-  function updatePlayer(dt) {
-    let dx = 0;
-    let dy = 0;
-    dx += joystick.x;
-dy += joystick.y;
-    if (keys.has("ArrowLeft") || keys.has("KeyA")) dx--;
-    if (keys.has("ArrowRight") || keys.has("KeyD")) dx++;
-    if (keys.has("ArrowUp") || keys.has("KeyW")) dy--;
-    if (keys.has("ArrowDown") || keys.has("KeyS")) dy++;
-
-    if (dx || dy) {
-      const length = Math.hypot(dx, dy);
-      player.x += dx / length * player.speed * dt;
-      player.y += dy / length * player.speed * dt;
-    }
-
-    player.x = clamp(player.x, 18, W - 18);
-    player.y = clamp(player.y, 82, H - 88);
-    player.invulnerable = Math.max(0, player.invulnerable - dt);
+function isFocusActive() {
+  /*
+    PCはShiftでFOCUS
+  */
+  if (
+    keys.has("ShiftLeft") ||
+    keys.has("ShiftRight")
+  ) {
+    return true;
   }
+
+  /*
+    スマホはスティックを浅く倒すとFOCUS
+  */
+  if (
+    joystick.active &&
+    joystick.power >= 0.2 &&
+    joystick.power <= 0.65
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+function updatePlayer(dt) {
+  let dx = 0;
+  let dy = 0;
+
+  /*
+    スマホはスティックの倒した量を
+    そのまま方向と速度へ反映する。
+  */
+  dx += joystick.x;
+  dy += joystick.y;
+
+  /*
+    PCのキー入力
+  */
+  if (
+    keys.has("ArrowLeft") ||
+    keys.has("KeyA")
+  ) {
+    dx--;
+  }
+
+  if (
+    keys.has("ArrowRight") ||
+    keys.has("KeyD")
+  ) {
+    dx++;
+  }
+
+  if (
+    keys.has("ArrowUp") ||
+    keys.has("KeyW")
+  ) {
+    dy--;
+  }
+
+  if (
+    keys.has("ArrowDown") ||
+    keys.has("KeyS")
+  ) {
+    dy++;
+  }
+
+  if (dx !== 0 || dy !== 0) {
+    const length = Math.hypot(dx, dy);
+
+    /*
+      PCは入力強度を1にする。
+      スマホはスティックの倒した量を使う。
+    */
+    const inputPower =
+      joystick.active
+        ? clamp(joystick.power, 0, 1)
+        : 1;
+
+    /*
+      PC：Shiftを押すとFOCUS
+      スマホ：スティックを浅く倒すとFOCUS
+    */
+    const focusScale =
+      isFocusActive()
+        ? FOCUS_MOVE_SCALE
+        : 1;
+
+const deviceScale =
+  joystick.active
+    ? MOBILE_MOVE_SCALE
+    : 1;
+
+const moveSpeed =
+  player.speed *
+  inputPower *
+  focusScale *
+  deviceScale;
+
+    player.x +=
+      dx / length *
+      moveSpeed *
+      dt;
+
+    player.y +=
+      dy / length *
+      moveSpeed *
+      dt;
+  }
+
+  const margin =
+    18 * characterScale;
+
+  player.x = clamp(
+    player.x,
+    margin,
+    W - margin
+  );
+
+  player.y = clamp(
+    player.y,
+    82,
+    H - 88
+  );
+
+  player.invulnerable = Math.max(
+    0,
+    player.invulnerable - dt
+  );
+}
 
 function updateEchoes(dt) {
   shotAccumulator += dt;
@@ -2138,50 +2441,171 @@ function updateEchoes(dt) {
     });
   }
 
-  function updateEnemies(dt) {
-    spawnAccumulator += dt;
+function updateEnemies(dt) {
+  spawnAccumulator += dt;
 
-    const interval = Math.max(.45, 1.05 - loopNumber * .12);
-    if (spawnAccumulator >= interval) {
-      spawnAccumulator = 0;
-      spawnEnemy();
-    }
-
-    for (let i = enemies.length - 1; i >= 0; i--) {
-      const enemy = enemies[i];
-
-      enemy.x += enemy.vx * dt;
-      enemy.y += enemy.vy * dt;
-      enemy.fireTimer -= dt;
-
-      if (enemy.fireTimer <= 0) {
-        enemy.fireTimer = 1.4 + Math.random() * .8;
-        enemyShoot(enemy);
-      }
-
-if (enemy.hp <= 0 && !enemy.dead) {
-  enemy.dead = true;
-  score += enemy.type === "shield" ? 250 : 100;
-
-  AudioManager.explosion(
-    enemy.type === "shield" ? 1.3 : 0.7
+  const interval = Math.max(
+    0.48,
+    1.12 - loopNumber * 0.11
   );
 
-  explode(enemy.x, enemy.y, "#ff6c91", 14);
-  enemies.splice(i, 1);
-  continue;
-}
-
-      if (
-        enemy.y > H + 40 ||
-        enemy.x < -70 ||
-        enemy.x > W + 70
-      ) {
-        enemies.splice(i, 1);
-      }
-    }
+  if (spawnAccumulator >= interval) {
+    spawnAccumulator = 0;
+    spawnEnemy();
   }
 
+  for (
+    let i = enemies.length - 1;
+    i >= 0;
+    i--
+  ) {
+    const enemy = enemies[i];
+
+    enemy.movementTime += dt;
+
+    /*
+      通常移動
+    */
+    enemy.x += enemy.vx * dt;
+    enemy.y += enemy.vy * dt;
+
+    /*
+      蛇行機だけ左右に大きく動く。
+    */
+    if (enemy.type === "zigzag") {
+      enemy.x =
+        enemy.baseX +
+        Math.sin(
+          enemy.movementTime * 3.2
+        ) *
+        62 *
+        characterScale;
+    }
+
+    /*
+      回転機は小さく円を描く。
+    */
+    if (enemy.type === "spinner") {
+      enemy.x +=
+        Math.cos(
+          enemy.movementTime * 2.4
+        ) *
+        45 *
+        dt;
+
+      enemy.y +=
+        Math.sin(
+          enemy.movementTime * 3
+        ) *
+        18 *
+        dt;
+    }
+
+    enemy.fireTimer -= dt;
+
+    if (enemy.fireTimer <= 0) {
+      enemyShoot(enemy);
+
+      if (enemy.type === "drone") {
+        enemy.fireTimer =
+          1.25 + Math.random() * 0.65;
+      } else if (enemy.type === "side") {
+        enemy.fireTimer =
+          1.1 + Math.random() * 0.55;
+      } else if (enemy.type === "shield") {
+        enemy.fireTimer =
+          1.55 + Math.random() * 0.6;
+      } else if (enemy.type === "zigzag") {
+        enemy.fireTimer =
+          0.95 + Math.random() * 0.45;
+      } else if (enemy.type === "spinner") {
+        enemy.fireTimer =
+          1.45 + Math.random() * 0.55;
+      }
+    }
+
+    /*
+      撃破処理
+    */
+    if (
+      enemy.hp <= 0 &&
+      !enemy.dead
+    ) {
+      enemy.dead = true;
+
+      let enemyScore = 100;
+      let explosionSize = 0.7;
+
+      if (enemy.type === "side") {
+        enemyScore = 140;
+      }
+
+      if (enemy.type === "shield") {
+        enemyScore = 250;
+        explosionSize = 1.3;
+      }
+
+      if (enemy.type === "zigzag") {
+        enemyScore = 180;
+        explosionSize = 0.9;
+      }
+
+      if (enemy.type === "spinner") {
+        enemyScore = 220;
+        explosionSize = 1.1;
+      }
+
+      score += enemyScore;
+
+      AudioManager.explosion(
+        explosionSize
+      );
+
+      explode(
+        enemy.x,
+        enemy.y,
+        getEnemyColor(enemy.type),
+        enemy.type === "shield"
+          ? 22
+          : 14
+      );
+
+      enemies.splice(i, 1);
+      continue;
+    }
+
+    /*
+      画面外へ出た敵を削除する。
+    */
+    if (
+      enemy.y > H + 70 ||
+      enemy.x < -90 ||
+      enemy.x > W + 90
+    ) {
+      enemies.splice(i, 1);
+    }
+  }
+}
+
+function getEnemyColor(type) {
+  if (type === "side") {
+    return "#ff9f68";
+  }
+
+  if (type === "shield") {
+    return "#ffd166";
+  }
+
+  if (type === "zigzag") {
+    return "#67e8f9";
+  }
+
+  if (type === "spinner") {
+    return "#b794f6";
+  }
+
+  return "#ff6589";
+}
 
 function updateBoss(dt) {
   if (!boss) return;
@@ -3187,21 +3611,61 @@ function drawShip(
     ctx.restore();
   }
 
-  function drawPlayer() {
-    if (player.invulnerable > 0 &&
-        Math.floor(player.invulnerable * 12) % 2 === 0) {
-      return;
-    }
-
-    drawShip(
-  player.x,
-  player.y,
-  "#ffffff",
-  1,
-  1.05,
-  true
-);
+function drawPlayer() {
+  if (
+    player.invulnerable > 0 &&
+    Math.floor(
+      player.invulnerable * 12
+    ) % 2 === 0
+  ) {
+    return;
   }
+
+  drawShip(
+    player.x,
+    player.y,
+    "#ffffff",
+    1,
+    1.05,
+    true
+  );
+
+  /*
+    FOCUS中だけ当たり判定マーカーを表示。
+  */
+  if (isFocusActive()) {
+    ctx.save();
+
+    ctx.translate(
+      player.x,
+      player.y
+    );
+
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "#67e8f9";
+    ctx.lineWidth = 1.5;
+
+    ctx.shadowColor = "#67e8f9";
+    ctx.shadowBlur = 12;
+
+    ctx.beginPath();
+    ctx.arc(
+      0,
+      0,
+      Math.max(
+        3,
+        player.radius * 0.32
+      ),
+      0,
+      Math.PI * 2
+    );
+
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+  }
+}
 
   function drawEchoes() {
     previousRecords.forEach((record, index) => {
@@ -3328,50 +3792,225 @@ function drawShip(
 
 function drawEnemies() {
   for (const enemy of enemies) {
-    const shield =
-      enemy.type === "shield";
+    ctx.save();
 
-    const scale =
-      enemy.drawScale ||
-      characterScale;
-
-    /*
-      倍率ごとに別のスプライトを生成する。
-    */
-    const scaleKey =
-      scale.toFixed(2);
-
-    const spriteKey =
-      shield
-        ? `enemyShield-${scaleKey}`
-        : `enemy-${scaleKey}`;
-
-    const sprite =
-      enemy.spr ||
-      (
-        enemy.spr = getSprite(
-          spriteKey,
-          40 * scale,
-          context => {
-            context.scale(
-              scale,
-              scale
-            );
-
-            paintEnemy(
-              context,
-              shield
-            );
-          }
-        )
-      );
-
-    blit(
-      sprite,
+    ctx.translate(
       enemy.x,
       enemy.y
     );
+
+    ctx.scale(
+      enemy.drawScale ||
+      characterScale,
+      enemy.drawScale ||
+      characterScale
+    );
+
+    if (enemy.type === "drone") {
+      drawDroneEnemy();
+    } else if (enemy.type === "side") {
+      drawSideEnemy(enemy);
+    } else if (enemy.type === "shield") {
+      drawShieldEnemy();
+    } else if (enemy.type === "zigzag") {
+      drawZigzagEnemy();
+    } else if (enemy.type === "spinner") {
+      drawSpinnerEnemy(enemy);
+    }
+
+    ctx.restore();
   }
+}
+
+function setEnemyPaint(color) {
+  ctx.strokeStyle = color;
+  ctx.fillStyle = `${color}22`;
+  ctx.lineWidth = 2;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 11;
+}
+
+function drawEnemyCore(color) {
+  ctx.save();
+
+  ctx.fillStyle = color;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 12;
+
+  ctx.beginPath();
+  ctx.arc(
+    0,
+    0,
+    3.5,
+    0,
+    Math.PI * 2
+  );
+  ctx.fill();
+
+  ctx.restore();
+}
+
+/*
+  通常機：下向きの小型戦闘機
+*/
+function drawDroneEnemy() {
+  const color = "#ff6589";
+
+  setEnemyPaint(color);
+
+  ctx.beginPath();
+  ctx.moveTo(0, 15);
+  ctx.lineTo(15, -7);
+  ctx.lineTo(7, -4);
+  ctx.lineTo(0, -14);
+  ctx.lineTo(-7, -4);
+  ctx.lineTo(-15, -7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  drawEnemyCore(color);
+}
+
+/*
+  横切り機：左右に長い形
+*/
+function drawSideEnemy(enemy) {
+  const color = "#ff9f68";
+
+  setEnemyPaint(color);
+
+  /*
+    進行方向へ機首を向ける。
+  */
+  if (enemy.vx < 0) {
+    ctx.scale(-1, 1);
+  }
+
+  ctx.beginPath();
+  ctx.moveTo(20, 0);
+  ctx.lineTo(4, -11);
+  ctx.lineTo(-18, -7);
+  ctx.lineTo(-10, 0);
+  ctx.lineTo(-18, 7);
+  ctx.lineTo(4, 11);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  drawEnemyCore(color);
+}
+
+/*
+  シールド機：大型六角形
+*/
+function drawShieldEnemy() {
+  const color = "#ffd166";
+
+  setEnemyPaint(color);
+
+  ctx.beginPath();
+
+  for (let i = 0; i < 6; i++) {
+    const angle =
+      -Math.PI / 2 +
+      Math.PI * 2 * i / 6;
+
+    const x =
+      Math.cos(angle) * 18;
+
+    const y =
+      Math.sin(angle) * 18;
+
+    if (i === 0) {
+      ctx.moveTo(x, y);
+    } else {
+      ctx.lineTo(x, y);
+    }
+  }
+
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(
+    0,
+    0,
+    25,
+    Math.PI * 0.12,
+    Math.PI * 0.88
+  );
+  ctx.stroke();
+
+  drawEnemyCore(color);
+}
+
+/*
+  蛇行機：細いひし形
+*/
+function drawZigzagEnemy() {
+  const color = "#67e8f9";
+
+  setEnemyPaint(color);
+
+  ctx.beginPath();
+  ctx.moveTo(0, 18);
+  ctx.lineTo(11, 0);
+  ctx.lineTo(0, -18);
+  ctx.lineTo(-11, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(-17, -8);
+  ctx.lineTo(-8, 0);
+  ctx.lineTo(-17, 8);
+
+  ctx.moveTo(17, -8);
+  ctx.lineTo(8, 0);
+  ctx.lineTo(17, 8);
+
+  ctx.stroke();
+
+  drawEnemyCore(color);
+}
+
+/*
+  回転機：回転する四枚羽
+*/
+function drawSpinnerEnemy(enemy) {
+  const color = "#b794f6";
+
+  setEnemyPaint(color);
+
+  ctx.rotate(
+    enemy.movementTime * 2
+  );
+
+  for (let i = 0; i < 4; i++) {
+    ctx.save();
+
+    ctx.rotate(
+      Math.PI / 2 * i
+    );
+
+    ctx.beginPath();
+    ctx.moveTo(0, 4);
+    ctx.lineTo(8, 10);
+    ctx.lineTo(5, 25);
+    ctx.lineTo(-5, 25);
+    ctx.lineTo(-8, 10);
+    ctx.closePath();
+
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  drawEnemyCore(color);
 }
 
 function drawBoss() {
@@ -3692,32 +4331,85 @@ function drawParticles() {
     };
   }
 
-  canvas.addEventListener("pointerdown", event => {
-    if (state !== "playing" || paused) return;
+canvas.addEventListener(
+  "pointerdown",
+  event => {
+    if (
+      state !== "playing" ||
+      paused
+    ) {
+      return;
+    }
+
+    event.preventDefault();
 
     pointerActive = true;
-    canvas.setPointerCapture(event.pointerId);
-    const point = pointerPosition(event);
-    player.x = point.x;
-    player.y = point.y;
-  });
 
-  canvas.addEventListener("pointermove", event => {
-    if (!pointerActive || state !== "playing" || paused) return;
+    canvas.setPointerCapture(
+      event.pointerId
+    );
 
-    const point = pointerPosition(event);
-    player.x += (point.x - player.x) * .78;
-    player.y += (point.y - player.y) * .78;
-  });
+    /*
+      タッチ開始時は瞬間移動させない。
+      指を動かしたときに追従する。
+    */
+  }
+);
 
-  canvas.addEventListener("pointerup", () => {
+canvas.addEventListener(
+  "pointermove",
+  event => {
+    if (
+      !pointerActive ||
+      state !== "playing" ||
+      paused
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+
+    const point =
+      pointerPosition(event);
+
+    /*
+      数値を小さくすると追従が遅くなる。
+    */
+    const TOUCH_FOLLOW_RATE = 0.18;
+
+    player.x +=
+      (point.x - player.x) *
+      TOUCH_FOLLOW_RATE;
+
+    player.y +=
+      (point.y - player.y) *
+      TOUCH_FOLLOW_RATE;
+  }
+);
+
+canvas.addEventListener(
+  "pointerup",
+  event => {
     pointerActive = false;
-  });
 
-  canvas.addEventListener("pointercancel", () => {
+    if (
+      canvas.hasPointerCapture(
+        event.pointerId
+      )
+    ) {
+      canvas.releasePointerCapture(
+        event.pointerId
+      );
+    }
+  }
+);
+
+canvas.addEventListener(
+  "pointercancel",
+  () => {
     pointerActive = false;
-  });
-
+  }
+);
 window.addEventListener("keydown", event => {
   keys.add(event.code);
 
@@ -3783,8 +4475,11 @@ function updateJoystick(event) {
   const centerY =
     rect.top + rect.height / 2;
 
-  let dx = event.clientX - centerX;
-  let dy = event.clientY - centerY;
+  let dx =
+    event.clientX - centerX;
+
+  let dy =
+    event.clientY - centerY;
 
   const maxDistance =
     rect.width * 0.32;
@@ -3794,14 +4489,28 @@ function updateJoystick(event) {
 
   if (distance > maxDistance) {
     dx =
-      dx / distance * maxDistance;
+      dx / distance *
+      maxDistance;
 
     dy =
-      dy / distance * maxDistance;
+      dy / distance *
+      maxDistance;
   }
 
-  joystick.x = dx / maxDistance;
-  joystick.y = dy / maxDistance;
+  joystick.x =
+    dx / maxDistance;
+
+  joystick.y =
+    dy / maxDistance;
+
+  joystick.power = clamp(
+    Math.hypot(
+      joystick.x,
+      joystick.y
+    ),
+    0,
+    1
+  );
 
   ui.stickKnob.style.transform =
     `translate(
@@ -3815,7 +4524,7 @@ function resetJoystick() {
   joystick.pointerId = null;
   joystick.x = 0;
   joystick.y = 0;
-
+joystick.power = 0;
   ui.stickKnob.style.transform =
     "translate(-50%, -50%)";
 }
