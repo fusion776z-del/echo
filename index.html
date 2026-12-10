@@ -514,6 +514,8 @@ const LOOP_SECONDS = 30;
 const MAX_LOOPS = 5;
 const SAMPLE_RATE = 1 / 30;
 const FOCUS_MOVE_SCALE = 0.45;
+const FOCUS_WORLD_SCALE = 0.45;
+const FOCUS_HIT_RADIUS = 18;
 const MOBILE_MOVE_SCALE = 0.72;
 const ECHO_COLORS = [
   "#67e8f9",
@@ -2256,30 +2258,9 @@ function shootFinalBoss() {
 }
 
 function isFocusActive() {
-  /*
-    PCはShiftでFOCUS
-  */
-  if (
-    keys.has("ShiftLeft") ||
-    keys.has("ShiftRight")
-  ) {
-    return true;
-  }
-
-  /*
-    スマホはスティックを浅く倒すとFOCUS
-  */
-  if (
-    joystick.active &&
-    joystick.power >= 0.2 &&
-    joystick.power <= 0.65
-  ) {
-    return true;
-  }
-
-  return false;
+  return keys.has("ShiftLeft") || keys.has("ShiftRight") ||
+    (joystick.active && joystick.power >= 0.2 && joystick.power <= 0.65);
 }
-
 function updatePlayer(dt) {
   let dx = 0;
   let dy = 0;
@@ -2442,7 +2423,8 @@ function updateEchoes(dt) {
   }
 
 function updateEnemies(dt) {
-  spawnAccumulator += dt;
+  const worldDt = dt * (isFocusActive() ? FOCUS_WORLD_SCALE : 1);
+  spawnAccumulator += worldDt;
 
   const interval = Math.max(
     0.48,
@@ -2461,13 +2443,13 @@ function updateEnemies(dt) {
   ) {
     const enemy = enemies[i];
 
-    enemy.movementTime += dt;
+    enemy.movementTime += worldDt;
 
     /*
       通常移動
     */
-    enemy.x += enemy.vx * dt;
-    enemy.y += enemy.vy * dt;
+    enemy.x += enemy.vx * worldDt;
+    enemy.y += enemy.vy * worldDt;
 
     /*
       蛇行機だけ左右に大きく動く。
@@ -2501,7 +2483,7 @@ function updateEnemies(dt) {
         dt;
     }
 
-    enemy.fireTimer -= dt;
+    enemy.fireTimer -= worldDt;
 
     if (enemy.fireTimer <= 0) {
       enemyShoot(enemy);
@@ -2610,7 +2592,8 @@ function getEnemyColor(type) {
 function updateBoss(dt) {
   if (!boss) return;
 
-  boss.movementTime += dt;
+  const worldDt = dt * (isFocusActive() ? FOCUS_WORLD_SCALE : 1);
+  boss.movementTime += worldDt;
 
   const moveRange =
     boss.kind === "final" ? 0.23 : 0.18;
@@ -2626,7 +2609,7 @@ function updateBoss(dt) {
     W *
     moveRange;
 
-  boss.fireTimer -= dt;
+  boss.fireTimer -= worldDt;
 
 if (boss.fireTimer <= 0) {
   const lowHp =
@@ -2830,8 +2813,9 @@ function startBossExplosion() {
 
     for (let i = enemyBullets.length - 1; i >= 0; i--) {
       const bullet = enemyBullets[i];
-      bullet.x += bullet.vx * dt;
-      bullet.y += bullet.vy * dt;
+      const bulletDt = dt * (isFocusActive() ? FOCUS_WORLD_SCALE : 1);
+      bullet.x += bullet.vx * bulletDt;
+      bullet.y += bullet.vy * bulletDt;
 
       if (
         player.invulnerable <= 0 &&
@@ -2961,6 +2945,20 @@ function update(dt) {
       });
 
       flash = Math.max(flash, 0.1);
+    }
+
+    if (
+      fleetIntroTime >= 1.2 &&
+      fleetIntroTime - dt < 1.2
+    ) {
+      AudioManager.tone({
+        frequency: 980,
+        endFrequency: 1320,
+        duration: 0.22,
+        volume: 0.14,
+        type: "triangle"
+      });
+      flash = Math.max(flash, 0.12);
     }
 
     if (
@@ -4315,7 +4313,10 @@ function drawParticles() {
   }
 
   function circleHit(a, b) {
-    const r = a.radius + b.radius;
+    const aRadius = a === player && isFocusActive()
+      ? FOCUS_HIT_RADIUS * characterScale
+      : a.radius;
+    const r = aRadius + b.radius;
     return distSq(a.x, a.y, b.x, b.y) < r * r;
   }
 
