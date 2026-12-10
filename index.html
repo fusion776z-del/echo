@@ -100,7 +100,7 @@
     inset: auto 0 0;
     min-height: 72px;
     display: grid;
-    grid-template-columns: 92px 1fr 72px;
+    grid-template-columns: 92px 1fr 62px 62px;
     align-items: end;
     gap: 8px;
     padding: 8px;
@@ -175,6 +175,25 @@
     touch-action: manipulation;
   }
 
+  #focus {
+    width:62px;
+    height:62px;
+    padding:0;
+    border:2px solid #9deeff;
+    border-radius:50%;
+    color:white;
+    background:radial-gradient(circle, rgba(122,240,255,.4), rgba(91,61,190,.6));
+    box-shadow:0 0 20px rgba(103,232,249,.55), inset 0 0 15px rgba(255,255,255,.15);
+    font-weight:900;
+    font-size:11px;
+    pointer-events:auto;
+    touch-action:manipulation;
+  }
+  #focus.active {
+    color:#06111f;
+    background:#67e8f9;
+    box-shadow:0 0 22px rgba(103,232,249,.9);
+  }
   #burst:disabled {
     opacity: .3;
     filter: grayscale(1);
@@ -466,6 +485,7 @@
       ✦
       <small>BURST ×1</small>
     </button>
+    <button id="focus" type="button" aria-label="フォーカス">FOCUS</button>
   </div>
 
   <div id="overlay">
@@ -550,6 +570,7 @@ let characterScale = 1;
   let boss = null;
 let miniBossSpawned = false;
 let pointerActive = false;
+let focusOn = false;
 
 /* LOOP 5の艦隊完成カットイン */
 let fleetIntroTime = 0;
@@ -2259,8 +2280,7 @@ function shootFinalBoss() {
 }
 
 function isFocusActive() {
-  return keys.has("ShiftLeft") || keys.has("ShiftRight") ||
-    (joystick.active && joystick.power >= 0.2 && joystick.power <= 0.65);
+  return keys.has("ShiftLeft") || keys.has("ShiftRight") || focusOn;
 }
 function updatePlayer(dt) {
   let dx = 0;
@@ -4642,7 +4662,25 @@ ui.start.addEventListener("click", startGame);
 ui.pause.addEventListener("click", togglePause);
 
 
-ui.burst.addEventListener("pointerdown", event => {
+ui.focus.addEventListener("pointerdown", event => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (state !== "playing" || paused) return;
+    ui.focus.setPointerCapture(event.pointerId);
+    focusOn = true;
+    ui.focus.classList.add("active");
+  });
+
+  function releaseFocus() {
+    focusOn = false;
+    ui.focus.classList.remove("active");
+  }
+
+  ui.focus.addEventListener("pointerup", releaseFocus);
+  ui.focus.addEventListener("pointercancel", releaseFocus);
+  ui.focus.addEventListener("lostpointercapture", releaseFocus);
+
+  ui.burst.addEventListener("pointerdown", event => {
   event.preventDefault();
   event.stopPropagation();
 
