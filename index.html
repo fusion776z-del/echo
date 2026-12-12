@@ -62,7 +62,7 @@
     inset: 0 0 auto;
     height: 70px;
     display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-columns: 1fr 1fr 1fr 1fr;
     gap: 6px;
     padding: 8px;
     pointer-events: none;
@@ -100,24 +100,12 @@
     inset: auto 0 0;
     min-height: 72px;
     display: grid;
-    grid-template-columns: 92px 1fr 62px 62px;
+    grid-template-columns: 1fr 62px 62px;
     align-items: end;
     gap: 8px;
     padding: 8px;
     pointer-events: none;
     background: linear-gradient(0deg, rgba(2, 6, 23, .98), transparent);
-  }
-
-  #hpPanel,
-  #bossPanel {
-    padding: 7px;
-    border: 1px solid #3b4f7c;
-    border-radius: 9px;
-    background: rgba(5, 12, 31, .82);
-  }
-
-  #hpPanel {
-    min-height: 55px;
   }
 
   #hp {
@@ -353,7 +341,7 @@
   position: absolute;
   z-index: 6;
   left: 18px;
-  bottom: 88px;
+  bottom: 18px;
   width: 112px;
   height: 112px;
   display: none;
@@ -463,6 +451,10 @@
       <div class="hud-label">LOOP</div>
       <div class="hud-value" id="loop">1 / 5</div>
     </div>
+    <div class="hud-box">
+      <div class="hud-label">LIFE</div>
+      <div class="hud-value" id="hp">♥♥♥</div>
+    </div>
   </div>
 <div id="mobileController" aria-label="移動コントローラー">
   <div id="stickKnob"></div>
@@ -471,11 +463,6 @@
 <button id="sound" type="button" aria-label="サウンド切り替え">🔊</button>
 
   <div id="bottomHud">
-    <div id="hpPanel">
-      <div class="hud-label">HP</div>
-      <div id="hp">♥♥♥</div>
-    </div>
-
     <div id="bossPanel">
       <div id="bossName">BOSS：クロノ・コア</div>
       <div class="bar"><div id="bossBar"></div></div>
