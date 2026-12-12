@@ -499,7 +499,7 @@
       <button class="primary" id="start" type="button">▶ 作戦開始</button>
       <div class="help">
         PC：WASD／矢印キーで移動、Spaceでスタートorバースト<br>
-        スマホ：画面をなぞって移動、右下ボタンでバースト
+        スマホ：左下スティックで移動、右下のFOCUSを押している間はFOCUS、BURSTでバースト
       </div>
     </div>
   </div>
@@ -536,7 +536,7 @@ const MAX_LOOPS = 5;
 const SAMPLE_RATE = 1 / 30;
 const FOCUS_MOVE_SCALE = 0.45;
 const FOCUS_WORLD_SCALE = 0.45;
-const FOCUS_HIT_RADIUS = 18;
+const FOCUS_HIT_RADIUS = 4;
 const MOBILE_MOVE_SCALE = 0.72;
 const ECHO_COLORS = [
   "#67e8f9",
@@ -1302,7 +1302,8 @@ function showTitleScreen() {
   WASD・矢印キーで移動／ShiftでFOCUS
   <br><br>
   スマホ：左下スティックで移動<br>
-  浅く倒すとFOCUS／右下でバースト
+  右下のFOCUSボタンを押している間はFOCUS<br>
+  BURSTボタンでバースト
 </div>
     </div>
   `;
@@ -2338,7 +2339,7 @@ function updatePlayer(dt) {
 
     /*
       PC：Shiftを押すとFOCUS
-      スマホ：スティックを浅く倒すとFOCUS
+      スマホ：右下のFOCUSボタンを押すとFOCUS
     */
     const focusScale =
       isFocusActive()
@@ -2838,10 +2839,14 @@ function startBossExplosion() {
       bullet.x += bullet.vx * bulletDt;
       bullet.y += bullet.vy * bulletDt;
 
+      const playerHitRadius = isFocusActive()
+        ? FOCUS_HIT_RADIUS * characterScale
+        : player.radius;
+
       if (
         player.invulnerable <= 0 &&
         distSq(player.x, player.y, bullet.x, bullet.y) <
-          (player.radius + bullet.radius) ** 2
+          (playerHitRadius + bullet.radius) ** 2
       ) {
         enemyBullets.splice(i, 1);
         damagePlayer();
