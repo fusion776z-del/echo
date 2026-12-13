@@ -465,7 +465,7 @@
     </div>
     <div class="hud-box">
       <div class="hud-label">LIFE</div>
-      <div class="hud-value" id="hp">♥♥♥</div>
+      <div class="hud-value" id="hp">3 / 3</div>
     </div>
   </div>
 <div id="mobileController" aria-label="移動コントローラー">
@@ -3116,8 +3116,7 @@ function updateUI() {
   setText(
     "hp",
     ui.hp,
-    "♥".repeat(Math.max(0, hp)) +
-      "♡".repeat(Math.max(0, 3 - hp))
+    `${Math.max(0, hp)} / 3`
   );
 
   if (boss) {
